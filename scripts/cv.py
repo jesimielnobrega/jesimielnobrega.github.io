@@ -14,37 +14,35 @@ FACE = f"@font-face{{font-family:A;src:url(data:font/woff2;base64,{FONT});font-w
 
 CV = {
  'PT': dict(lang='pt-AO', role='Líder técnico e programador fullstack',
-  intro='Lidero a equipa técnica da SOSOFT, em Luanda. Construo, do primeiro desenho à entrega em produção, sistemas para o Ministério da Educação, a província de Luanda, escolas, empresas e lojas.',
-  h=['Experiência','Sistemas','Formação','Com que trabalho','Línguas','Contacto'],
+  intro='Coordenação da equipa técnica da SOSOFT, em Luanda, e desenvolvimento de sistemas para o Ministério da Educação, a província de Luanda, escolas, empresas e lojas.',
+  h=['Experiência','Sistemas','Formação','Tecnologias','Línguas','Contacto'],
   exp=[('Líder técnico e programador sénior','SOSOFT, actual','Arquitectura, distribuição do trabalho pela equipa, revisão e entrega em produção dos sistemas que se seguem.'),
        ('Programador freelancer','ESSJ','Acesso ETP e sistema de correcção de provas.'),
        ('Apoio técnico e desenvolvimento','AGIM Corporate, nove meses','Suporte aos utilizadores e loja online da empresa.')],
   sys=[('Acesso ETP','acessoetp.ao','Inscrição e admissão ao ensino técnico-profissional em 21 províncias: 231 925 inscrições em 2026/2027. Liderança técnica.'),
        ('SIPE','sipe.ao','Sistema Integrado Provincial da Educação, em funcionamento em Luanda, com nove módulos.'),
        ('PIGA','piga.ao','Gestão académica com 28 áreas e uma base de dados por escola, em uso no portal do IPEL.'),
-       ('SGE','sge.sosoft.ao','Pessoas, salários com IRT e INSS, património e despesa. A lei fica presa ao mês processado.'),
+       ('SGE','sge.sosoft.ao','Pessoal, salários com IRT e INSS, património e despesa. Cada mês é processado com as tabelas que estavam em vigor.'),
        ('REPROGEST','reprogest.sosoft.ao','Balcão, caixa e papel de reprografias, na nuvem ou na loja sem internet.'),
        ('Portal do IPIL','portal.ipil.ao','Portal escolar do Instituto Politécnico Industrial de Luanda, com aplicação Android.')],
   edu=[('Engenharia Informática','Universidade Gregório Semedo, em curso'),('Técnico de Informática','Instituto Politécnico Industrial de Luanda')],
   tools=['PHP, Laravel, Inertia','Node.js, Fastify, Prisma','React, TypeScript, Next.js','React Native','PostgreSQL, MySQL','Python, Docker, GitHub Actions','PHPStan, Pest'],
-  langs=['Português, língua materna','Inglês, intermédio'],
-  og='Sistemas para um país inteiro. E para o balcão de uma loja.'),
+  langs=['Português, língua materna','Inglês, intermédio']),
  'EN': dict(lang='en', role='Tech lead and full-stack developer',
-  intro='I lead the engineering team at SOSOFT, in Luanda. I build, from the first drawing to delivery in production, systems for the Ministry of Education, the province of Luanda, schools, companies and shops.',
-  h=['Experience','Systems','Education','What I work with','Languages','Contact'],
+  intro='Coordination of the engineering team at SOSOFT, in Luanda, and development of systems for the Ministry of Education, the province of Luanda, schools, companies and shops.',
+  h=['Experience','Systems','Education','Technologies','Languages','Contact'],
   exp=[('Tech lead and senior developer','SOSOFT, current','Architecture, assigning the work across the team, review and delivery to production of the systems listed here.'),
        ('Freelance developer','ESSJ','Acesso ETP and the exam-marking system.'),
        ('Technical support and development','AGIM Corporate, nine months','User support and the company’s online shop.')],
   sys=[('Acesso ETP','acessoetp.ao','Applications and admissions to technical education in 21 provinces: 231,925 applications in 2026/2027. Technical lead.'),
        ('SIPE','sipe.ao','Provincial Integrated Education System, running in Luanda, with nine modules.'),
        ('PIGA','piga.ao','Academic management with 28 areas and one database per school, in use at the IPEL portal.'),
-       ('SGE','sge.sosoft.ao','People, payroll with Angolan tax and social security, assets and spending. The law stays tied to the month processed.'),
+       ('SGE','sge.sosoft.ao','People, payroll with Angolan tax and social security, assets and spending. Each month is processed with the tables in force at the time.'),
        ('REPROGEST','reprogest.sosoft.ao','Counter, till and paper stock for copy shops, in the cloud or offline in the shop.'),
        ('IPIL Portal','portal.ipil.ao','School portal of the Industrial Polytechnic Institute of Luanda, with an Android app.')],
   edu=[('Computer Engineering','Universidade Gregório Semedo, in progress'),('Computer technician','Industrial Polytechnic Institute of Luanda')],
   tools=['PHP, Laravel, Inertia','Node.js, Fastify, Prisma','React, TypeScript, Next.js','React Native','PostgreSQL, MySQL','Python, Docker, GitHub Actions','PHPStan, Pest'],
-  langs=['Portuguese, native','English, intermediate'],
-  og=''),
+  langs=['Portuguese, native','English, intermediate']),
 }
 
 def page(d):
@@ -67,7 +65,7 @@ main h2{{color:#3450e0;font:700 15pt/1 H;letter-spacing:-.02em;margin:7.5mm 0 3m
 OG = f'''<!doctype html><meta charset=utf-8><style>{FACE}body{{width:1200px;height:630px;background:radial-gradient(520px at 77% 55%,#4d6bff,#0b1030 85%),#0b1030;color:#fff;font-family:A;position:relative;overflow:hidden}}
 img{{position:absolute;right:30px;bottom:-70px;width:560px;-webkit-mask:linear-gradient(90deg,transparent,#000 10% 90%,transparent)}}
 h1{{position:absolute;left:64px;top:104px;width:660px;font:700 84px/1 H;letter-spacing:-.04em}}h1 b{{color:#ffb35c}}p{{position:absolute;left:68px;bottom:62px;font:700 27px/1.4 A;color:#dfe5ff}}</style>
-<img src="data:image/webp;base64,{PHOTO}"><h1>Construo sistemas para <b>um país inteiro</b></h1><p>Jesimiel Nóbrega<br>Líder técnico na SOSOFT, Luanda</p>'''
+<img src="data:image/webp;base64,{PHOTO}"><h1>Sistemas para <b>um país inteiro</b></h1><p>Jesimiel Nóbrega<br>Líder técnico na SOSOFT, Luanda</p>'''
 
 async def main():
     async with async_playwright() as p:

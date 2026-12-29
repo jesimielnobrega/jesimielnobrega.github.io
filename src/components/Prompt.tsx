@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { CornerDownLeft, Maximize2, X } from 'lucide-react';
 import { copy, systems, type Lang, type SystemId } from '../content';
 import { complete, type Shell } from '../shell';
+import { Button } from '@/components/ui/button';
+import { BorderBeam } from '@/components/magicui/border-beam';
 
 interface Props {
   lang: Lang;
@@ -63,8 +65,8 @@ export default function Prompt({ lang, shell, onOpen, onFull, onClose, focus }: 
       <header>
         <i /><i /><i />
         <span>{t.title}</span>
-        {onFull && <button type="button" onClick={onFull} aria-label={t.full}><Maximize2 size={16} /></button>}
-        {onClose && <button type="button" onClick={onClose} aria-label={copy[lang].close}><X size={18} /></button>}
+        {onFull && <Button variant="ghost" size="icon" onClick={onFull} aria-label={t.full}><Maximize2 /></Button>}
+        {onClose && <Button variant="ghost" size="icon" onClick={onClose} aria-label={copy[lang].close}><X /></Button>}
       </header>
       <div className="log" ref={log} role="log" onClick={() => !getSelection()?.toString() && input.current?.focus()}>
         <p>{t.hello}</p>
@@ -93,11 +95,12 @@ export default function Prompt({ lang, shell, onOpen, onFull, onClose, focus }: 
           {!text && <span className="ghost" aria-hidden="true">{ghost || (live ? t.hint : '')}{!live && <em />}</span>}
           {text && hint && <span className="ghost" aria-hidden="true"><span>{text}</span>{hint.slice(text.length)}</span>}
         </span>
-        <button type="submit" aria-label={t.run}><CornerDownLeft size={18} /></button>
+        <Button type="submit" variant="ghost" size="icon" aria-label={t.run}><CornerDownLeft /></Button>
       </form>
       <div className="chips">
         {t.chips.map((c) => <button key={c} type="button" onClick={() => send(c)}>{c}</button>)}
       </div>
+      {!focus && <BorderBeam size={170} duration={9} borderWidth={2} colorFrom="#7c93ff" colorTo="var(--tone)" />}
     </section>
   );
 }

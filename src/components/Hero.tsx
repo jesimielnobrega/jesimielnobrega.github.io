@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowDown, FileText } from 'lucide-react';
-import { copy, cvUrl, systems, type Lang, type SystemId } from '../content';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowDown, CarTaxiFront } from 'lucide-react';
+import { copy, systems, type Lang, type SystemId } from '../content';
 import type { Shell } from '../shell';
+import { Button } from '@/components/ui/button';
+import { AnimatedShinyText } from '@/components/magicui/animated-shiny-text';
+import Magnet from '@/components/reactbits/Magnet';
 import Prompt from './Prompt';
 
 const TONES = ['#f08a1c', '#4d86f5', '#9b8cf5', '#17a5d0', '#ee2a92'];
 
-export default function Hero({ lang, shell, onOpen, onFull }: { lang: Lang; shell: Shell; onOpen: (id: SystemId) => void; onFull: () => void }) {
+export default function Hero({ lang, shell, onOpen, onFull, onTour }: { lang: Lang; shell: Shell; onOpen: (id: SystemId) => void; onFull: () => void; onTour: () => void }) {
   const t = copy[lang].hero;
   const [word, setWord] = useState(0);
   const ref = useRef<HTMLElement>(null);
@@ -21,7 +24,7 @@ export default function Hero({ lang, shell, onOpen, onFull }: { lang: Lang; shel
   return (
     <header className="hero wrap" id="topo" ref={ref} style={{ '--tone': TONES[word] } as React.CSSProperties}>
       <div className="say">
-        <p className="badge"><i />{t.badge}</p>
+        <p className="badge"><i /><AnimatedShinyText className="mx-0 max-w-none">{t.badge}</AnimatedShinyText></p>
         <h1 aria-label={`${t.lead} ${t.words.join(', ')}`}>
           <span aria-hidden="true">{t.lead}</span>
           <span className="roll" aria-hidden="true">
@@ -34,8 +37,8 @@ export default function Hero({ lang, shell, onOpen, onFull }: { lang: Lang; shel
         </h1>
         <p className="sub">{t.sub}</p>
         <div className="actions">
-          <a className="btn solid" href="#sistemas">{t.see}<ArrowDown size={18} /></a>
-          <a className="btn" href={cvUrl(lang)} target="_blank" rel="noopener noreferrer"><FileText size={18} />{t.cv}</a>
+          <Magnet padding={50} magnetStrength={3}><Button size="lg" onClick={onTour}><CarTaxiFront className="size-6" />{t.see}</Button></Magnet>
+          <Button asChild size="lg" variant="outline"><a href="#sistemas">{t.systems}<ArrowDown /></a></Button>
         </div>
       </div>
       <Orbit label={t.orbit} onOpen={onOpen} />

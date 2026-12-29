@@ -13,6 +13,7 @@ export interface ShellActions {
   go: (section: string) => void;
   toggleTheme: () => boolean;
   setLang: (lang: Lang) => void;
+  startTour: () => void;
   playBug: () => void;
   playPairs: () => void;
   toggleMatrix: () => boolean;
@@ -22,11 +23,11 @@ const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\
 
 const SECTIONS: Record<string, string> = {
   sistemas: 'sistemas', systems: 'sistemas', projectos: 'sistemas', projetos: 'sistemas', projects: 'sistemas',
-  experimentar: 'experimentar', try: 'experimentar', demos: 'experimentar', sobre: 'sobre', about: 'sobre', percurso: 'sobre',
+  experimentar: 'experimentar', try: 'experimentar', demos: 'experimentar', sobre: 'percurso', about: 'percurso', percurso: 'percurso', background: 'percurso', visita: 'visita',
   jogos: 'jogos', games: 'jogos', contacto: 'contacto', contato: 'contacto', contact: 'contacto', topo: 'topo', top: 'topo',
 };
 
-const COMMANDS = ['ajuda', 'help', 'sistemas', 'systems', 'quem', 'who', 'stack', 'tema', 'theme', 'english', 'portugues', 'jogar', 'play', 'memoria', 'memory', 'matrix', 'cv', 'contacto', 'contact', 'limpar', 'clear', 'sudo contratar', 'sudo hire', ...systems.map((s) => `abrir ${s.id}`)];
+const COMMANDS = ['ajuda', 'help', 'sistemas', 'systems', 'quem', 'who', 'stack', 'tema', 'theme', 'english', 'portugues', 'jogar', 'play', 'memoria', 'memory', 'matrix', 'cv', 'contacto', 'contact', 'limpar', 'clear', 'whatsapp', 'visita', 'tour', 'taxi', ...systems.map((s) => `abrir ${s.id}`)];
 
 function distance(a: string, b: string) {
   const row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -72,10 +73,11 @@ export function useShell(lang: Lang, act: ShellActions) {
     else if (is('english', 'en', 'ingles')) { act.setLang('en'); say('English it is.'); }
     else if (is('portugues', 'pt', 'portuguese')) { act.setLang('pt'); say('Em português, então.'); }
     else if (is('jogar', 'jogo', 'game', 'play', 'bug hunter')) { say(t.game); act.playBug(); }
-    else if (is('memoria', 'memory', 'pares', 'pairs')) { say(t.pairs); act.playPairs(); }
+    else if (is('memoria', 'memory', 'pares', 'pairs', 'jogo da memoria')) { say(t.pairs); act.playPairs(); }
     else if (is('matrix')) say(act.toggleMatrix() ? t.matrixOn : t.matrixOff);
     else if (is('cv', 'curriculo', 'resume')) { say(t.cv); window.open(cvUrl(lang), '_blank', 'noopener'); }
-    else if (words[0] === 'sudo' || is('contratar', 'hire', 'whatsapp')) { say(t.hire); window.open(links.whatsapp, '_blank', 'noopener'); }
+    else if (is('visita', 'visita 3d', 'tour', 'taxi', '3d', 'cidade', 'city', 'passear')) { say(t.tour); act.startTour(); }
+    else if (is('whatsapp', 'falar', 'chat')) { say(t.hire); window.open(links.whatsapp, '_blank', 'noopener'); }
     else if (is('ola', 'oi', 'hi', 'hello', 'hey', 'bom dia', 'boa tarde', 'boa noite')) say(t.hi);
     else if (/obrigad|thank/.test(cmd)) say(t.thanks);
     else {

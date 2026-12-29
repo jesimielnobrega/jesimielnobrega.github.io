@@ -1,23 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, animate, motion, useInView } from 'framer-motion';
+import { AnimatePresence, motion } from 'motion/react';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { NumberTicker } from '@/components/magicui/number-ticker';
+import SpotlightCard from '@/components/reactbits/SpotlightCard';
 import { copy, type Lang } from '../content';
 import { dots, provinces } from '../data/angola';
 
 export const group = (n: number, lang: Lang) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, lang === 'pt' ? '\u202f' : ',');
 const dec = (n: number, lang: Lang) => n.toFixed(1).replace('.', lang === 'pt' ? ',' : '.');
 
-/** Número que corre até ao valor, sempre a partir do que está no ecrã. */
-function Num({ to, lang, from }: { to: number; lang: Lang; from?: number }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const cur = useRef(from ?? to);
-  const seen = useInView(ref, { once: true });
-  useEffect(() => {
-    if (!seen || !ref.current) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { ref.current.textContent = group(to, lang); return; }
-    const a = animate(cur.current, to, { duration: from === undefined ? 0.35 : 1.6, ease: 'easeOut', onUpdate: (v) => { cur.current = v; if (ref.current) ref.current.textContent = group(v, lang); } });
-    return () => a.stop();
-  }, [to, lang, seen, from]);
-  return <span ref={ref}>{group(from ?? to, lang)}</span>;
+/** Magic UI NumberTicker, com o separador de milhares da língua. */
+const Num = ({ to, lang, from = to }: { to: number; lang: Lang; from?: number }) => <NumberTicker value={to} startValue={from} separator={lang === 'pt' ? '\u202f' : ','} />;
+
+/** React Bits SpotlightCard nas cores do site. */
+function Card({ tone, className = '', children }: { tone: string; className?: string; children: React.ReactNode }) {
+  return (
+    <SpotlightCard className={`demo ${className}`} spotlightColor={tone} intensity={0.3} spotlightSize={380} style={{ '--tone': tone, '--spotlight-card-surface': 'transparent', '--spotlight-card-border': 'var(--line)', '--spotlight-card-shadow': 'none' } as React.CSSProperties}>
+      {children}
+    </SpotlightCard>
+  );
 }
 
 export default function Demos({ lang }: { lang: Lang }) {
@@ -127,16 +131,16 @@ function MapDemo({ lang }: { lang: Lang }) {
   function send(i: number) { fire.current(i, true); setSent((s) => ({ n: (s?.n ?? 0) + 1, p: i })); }
 
   return (
-    <article className="map" style={{ '--tone': '#f08a1c' } as React.CSSProperties}>
+    <Card tone="#f08a1c" className="map">
       <div className="side">
         <h3>{t.t}</h3>
         <p>{t.b}</p>
-        <label htmlFor="prov" className="sr">{t.n3}</label>
         <div className="send">
-          <select id="prov" value={pick} onChange={(e) => { setPick(+e.target.value); send(+e.target.value); }}>
-            {provinces.map(([n], i) => <option key={n} value={i}>{n}</option>)}
-          </select>
-          <button type="button" className="btn solid" onClick={() => send(pick)}>{lang === 'pt' ? 'Enviar' : 'Send'}</button>
+          <Select value={String(pick)} onValueChange={(v) => { setPick(+v); send(+v); }}>
+            <SelectTrigger className="flex-1" aria-label={t.n3}><SelectValue /></SelectTrigger>
+            <SelectContent position="popper" className="max-h-72">{provinces.map(([n], i) => <SelectItem key={n} value={String(i)}>{n}</SelectItem>)}</SelectContent>
+          </Select>
+          <Button className="tone" onClick={() => send(pick)}>{t.send}</Button>
         </div>
         <p className="live" aria-live="polite">{sent && <motion.span key={sent.n} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}>{t.sent}: {provinces[sent.p][0]}.</motion.span>}</p>
         <dl>
@@ -148,15 +152,15 @@ function MapDemo({ lang }: { lang: Lang }) {
       </div>
       <canvas ref={canvas} role="img" aria-label={`Angola, 21 ${t.n3}`} />
       <span className="by">Acesso ETP</span>
-    </article>
+    </Card>
   );
 }
 
-function Slider({ id, label, value, set, min, max, step = 1, show }: { id: string; label: string; value: number; set: (n: number) => void; min: number; max: number; step?: number; show: string }) {
+function Field({ label, value, set, min, max, step = 1, show }: { label: string; value: number; set: (n: number) => void; min: number; max: number; step?: number; show: string }) {
   return (
     <div className="slide">
-      <label htmlFor={id}>{label}</label><output htmlFor={id}>{show}</output>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(+e.target.value)} style={{ '--at': `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties} />
+      <span>{label}</span><output>{show}</output>
+      <Slider className="col-span-2" aria-label={label} aria-valuetext={show} min={min} max={max} step={step} value={[value]} onValueChange={([v]) => set(v)} />
     </div>
   );
 }
@@ -168,7 +172,7 @@ function Grades({ lang }: { lang: Lang }) {
   const ok = avg >= 10;
   const ord = lang === 'pt' ? ['1.º', '2.º', '3.º'] : ['1st', '2nd', '3rd'];
   return (
-    <article style={{ '--tone': '#9b8cf5' } as React.CSSProperties}>
+    <Card tone="#9b8cf5">
       <h3>{t.t}</h3><p>{t.b}</p>
       <div className="grade">
         <div className="dial" data-ok={ok}>
@@ -176,13 +180,13 @@ function Grades({ lang }: { lang: Lang }) {
           <p><b>{dec(avg, lang)}</b><span>{t.avg}</span></p>
         </div>
         <div>
-          {g.map((v, i) => <Slider key={i} id={`t${i}`} label={`${ord[i]} ${t.term}`} value={v} min={0} max={20} show={String(v)} set={(n) => setG(g.map((x, j) => (j === i ? n : x)))} />)}
+          {g.map((v, i) => <Field key={i} label={`${ord[i]} ${t.term}`} value={v} min={0} max={20} show={String(v)} set={(n) => setG(g.map((x, j) => (j === i ? n : x)))} />)}
         </div>
       </div>
       <p className="verdict" data-ok={ok} aria-live="polite"><motion.span key={String(ok) + lang} initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 400, damping: 16 }}>{ok ? t.pass : t.fail}</motion.span></p>
       <p className="note">{t.note}</p>
       <span className="by">PIGA</span>
-    </article>
+    </Card>
   );
 }
 
@@ -191,9 +195,9 @@ function Pay({ lang }: { lang: Lang }) {
   const [base, setBase] = useState(250000);
   const worker = base * 0.03, firm = base * 0.08;
   return (
-    <article style={{ '--tone': '#17a5d0' } as React.CSSProperties}>
+    <Card tone="#17a5d0">
       <h3>{t.t}</h3><p>{t.b}</p>
-      <Slider id="base" label={t.base} value={base} min={100000} max={1000000} step={10000} show={`${group(base, lang)} Kz`} set={setBase} />
+      <Field label={t.base} value={base} min={100000} max={1000000} step={10000} show={`${group(base, lang)} Kz`} set={setBase} />
       <div className="split" aria-hidden="true"><motion.i animate={{ flexGrow: base - worker }} /><i className="a" style={{ flexGrow: worker * 2.2 }} /><i className="b" style={{ flexGrow: firm * 2.2 }} /></div>
       <dl className="lines">
         <div className="a"><dt>{t.worker}</dt><dd><Num to={worker} lang={lang} /> Kz</dd></div>
@@ -202,7 +206,7 @@ function Pay({ lang }: { lang: Lang }) {
       </dl>
       <p className="note">{t.note}</p>
       <span className="by">SGE</span>
-    </article>
+    </Card>
   );
 }
 
@@ -217,15 +221,13 @@ function Counter({ lang }: { lang: Lang }) {
   const sheets = duplex ? Math.ceil(n / 2) : n;
   const pile = Math.max(2, Math.round(sheets / 14));
   return (
-    <article className="shop" style={{ '--tone': '#ee2a92' } as React.CSSProperties}>
+    <Card tone="#ee2a92" className="shop">
       <div>
         <h3>{t.t}</h3><p>{t.b}</p>
-        <Slider id="pag" label={t.pages} value={n} min={10} max={500} step={10} show={String(n)} set={setN} />
-        <div className="opts">
-          {([[t.color, color, setColor], [t.big, big, setBig], [t.duplex, duplex, setDuplex]] as const).map(([l, v, set]) => (
-            <button key={l} type="button" aria-pressed={v} onClick={() => set(!v)}>{l}</button>
-          ))}
-        </div>
+        <Field label={t.pages} value={n} min={10} max={500} step={10} show={String(n)} set={setN} />
+        <ToggleGroup type="multiple" spacing={2} className="opts" aria-label={t.b} value={[color && 'c', big && 'b', duplex && 'd'].filter(Boolean) as string[]} onValueChange={(v) => { setColor(v.includes('c')); setBig(v.includes('b')); setDuplex(v.includes('d')); }}>
+          <ToggleGroupItem value="c">{t.color}</ToggleGroupItem><ToggleGroupItem value="b">{t.big}</ToggleGroupItem><ToggleGroupItem value="d">{t.duplex}</ToggleGroupItem>
+        </ToggleGroup>
         <p className="note">{t.note}</p>
       </div>
       <div className="pile" aria-hidden="true">
@@ -242,6 +244,6 @@ function Counter({ lang }: { lang: Lang }) {
         <p className="sum"><span>{t.total}</span><span><Num to={n * each} lang={lang} /> Kz</span></p>
       </div>
       <span className="by">REPROGEST</span>
-    </article>
+    </Card>
   );
 }

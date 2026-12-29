@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Moon, Sun } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Languages } from 'lucide-react';
 import { copy, type Lang, type SystemId } from './content';
 import { useShell } from './shell';
 import { useTheme } from './hooks/useTheme';
@@ -13,6 +13,11 @@ import Matrix from './components/Matrix';
 import { About, Contact, Dock, Games } from './components/Rest';
 import BugHunterGame from './components/BugHunterGame';
 import LogicPuzzleGame from './components/LogicPuzzleGame';
+import TaxiTour, { type Ride } from './tour/TaxiTour';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { AnimatedThemeToggler } from '@/components/magicui/animated-theme-toggler';
 
 const saved = (): Lang => { try { return localStorage.getItem('lang') === 'en' ? 'en' : 'pt'; } catch { return 'pt'; } };
 
@@ -26,6 +31,8 @@ export default function App() {
   const [pairs, setPairs] = useState(false);
   const [matrix, setMatrix] = useState(false);
   const [active, setActive] = useState('');
+  const [ride, setRide] = useState<Ride>();
+  const [touring, setTouring] = useState(false);
   const page = useRef<HTMLDivElement>(null);
   const t = copy[lang];
 
@@ -37,7 +44,7 @@ export default function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setTerm((v) => !v); }
-      if (e.key === 'Escape') { setTerm(false); setBug(false); setPairs(false); }
+      if (e.key === 'Escape') { setBug(false); setPairs(false); }
     };
     addEventListener('keydown', key);
     const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setActive(e.target.id)), { rootMargin: '-45% 0px -50% 0px' });
@@ -61,20 +68,22 @@ export default function App() {
     setTimeout(() => document.getElementById(s)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
   }, []);
   const open = useCallback((s: SystemId) => { setAuto(false); setId(s); go('sistemas'); }, [go]);
+  const tour = useCallback((mode: Ride['mode'] = 'free', to?: SystemId) => { go('visita'); setRide({ mode, to, n: Date.now() }); }, [go]);
   const stopMatrix = useCallback(() => setMatrix(false), []);
 
   const actions = useMemo(() => ({
     open, go, setLang,
+    startTour: () => tour(),
     toggleTheme: () => { toggleTheme(); return !isDark; },
     playBug: () => { setTerm(false); setBug(true); },
     playPairs: () => { setTerm(false); setPairs(true); },
     toggleMatrix: () => { setMatrix(!matrix); return !matrix; },
-  }), [open, go, toggleTheme, isDark, matrix]);
+  }), [open, go, tour, toggleTheme, isDark, matrix]);
   const shell = useShell(lang, actions);
 
   return (
-    <>
-    <div ref={page} className="page">
+    <TooltipProvider delayDuration={150}>
+    <div ref={page} className={touring ? 'page touring' : 'page'}>
       <a className="skip" href="#sistemas">{t.skip}</a>
       <ScrollProgress />
       <div className="mesh" aria-hidden="true" />
@@ -89,34 +98,32 @@ export default function App() {
               </a>
             ))}
           </div>
-          <button type="button" className="tool" onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')} aria-label={lang === 'pt' ? 'Switch to English' : 'Mudar para português'}>{lang === 'pt' ? 'EN' : 'PT'}</button>
-          <button type="button" className="tool" onClick={toggleTheme} aria-label={t.theme}>{isDark ? <Sun size={19} /> : <Moon size={19} />}</button>
+          <Button variant="ghost" size="sm" onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')} aria-label={lang === 'pt' ? 'Switch to English' : 'Mudar para português'}><Languages />{lang === 'pt' ? 'EN' : 'PT'}</Button>
+          <AnimatedThemeToggler className="toggler" theme={isDark ? 'dark' : 'light'} onThemeChange={toggleTheme} aria-label={t.theme} />
         </nav>
       </div>
 
       <main>
-        <Hero lang={lang} shell={shell} onOpen={open} onFull={() => setTerm(true)} />
-        <Systems lang={lang} id={id} setId={setId} auto={auto} setAuto={setAuto} />
+        <Hero lang={lang} shell={shell} onOpen={open} onFull={() => setTerm(true)} onTour={() => tour()} />
+        <TaxiTour lang={lang} night={isDark} ride={ride} onDetails={open} onOpenChange={setTouring} />
+        <Systems lang={lang} id={id} setId={setId} auto={auto} setAuto={setAuto} onRide={(s) => tour('free', s)} />
         <Demos lang={lang} />
         <About lang={lang} />
-        <Games lang={lang} tick={bug || pairs} onBug={() => setBug(true)} onPairs={() => setPairs(true)} />
+        <Games lang={lang} tick={bug || pairs || touring} onTaxi={() => tour('race')} onBug={() => setBug(true)} onPairs={() => setPairs(true)} />
       </main>
       <Contact lang={lang} />
-      <AnimatePresence>{!term && !bug && !pairs && !['', 'topo', 'contacto'].includes(active) && <Dock lang={lang} onTerm={() => setTerm(true)} onBug={() => setBug(true)} onPairs={() => setPairs(true)} />}</AnimatePresence>
+      <AnimatePresence>{!term && !bug && !pairs && !touring && !['', 'topo'].includes(active) && <Dock lang={lang} active={active} onTerm={() => setTerm(true)} />}</AnimatePresence>
 
       {matrix && <Matrix onDone={stopMatrix} />}
-      <AnimatePresence>
-        {term && (
-          <motion.div className="overlay" role="dialog" aria-modal="true" aria-label="Terminal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={(e) => e.target === e.currentTarget && setTerm(false)}>
-            <motion.div initial={{ y: 40, scale: 0.96 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, scale: 0.97 }} transition={{ type: 'spring', stiffness: 300, damping: 26 }}>
-              <Prompt lang={lang} shell={shell} onOpen={open} onClose={() => setTerm(false)} focus />
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Dialog open={term} onOpenChange={setTerm}>
+        <DialogContent showCloseButton={false} className="termbox">
+          <DialogTitle className="sr-only">Terminal</DialogTitle><DialogDescription className="sr-only">{t.shell.hint}</DialogDescription>
+          <Prompt lang={lang} shell={shell} onOpen={open} onClose={() => setTerm(false)} focus />
+        </DialogContent>
+      </Dialog>
     </div>
     <BugHunterGame isOpen={bug} onClose={() => setBug(false)} />
     <LogicPuzzleGame isOpen={pairs} onClose={() => setPairs(false)} />
-    </>
+    </TooltipProvider>
   );
 }

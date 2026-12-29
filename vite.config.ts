@@ -1,13 +1,12 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-// https://vitejs.dev/config/
-// base: './' → funciona em GitHub Pages (subpath), Vercel e Netlify sem alterações.
+// base: './' serve tanto na Vercel como no GitHub Pages.
 export default defineConfig({
   base: './',
-  plugins: [
-    tailwindcss(),
-    react(),
-  ],
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  build: { chunkSizeWarningLimit: 900 },
 });

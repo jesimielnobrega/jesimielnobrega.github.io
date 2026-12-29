@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useMotionValue, useSpring } from 'framer-motion';
-import { ArrowUpRight, Pause, Play } from 'lucide-react';
+import { AnimatePresence, motion, useMotionValue, useSpring } from 'motion/react';
+import { ArrowUpRight, CarTaxiFront, Pause, Play } from 'lucide-react';
 import { copy, systems, type Lang, type SystemId } from '../content';
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const TURN = 7000;
 
-export default function Systems({ lang, id, setId, auto, setAuto }: { lang: Lang; id: SystemId; setId: (id: SystemId) => void; auto: boolean; setAuto: (on: boolean) => void }) {
+export default function Systems({ lang, id, setId, auto, setAuto, onRide }: { lang: Lang; id: SystemId; setId: (id: SystemId) => void; auto: boolean; setAuto: (on: boolean) => void; onRide: (id: SystemId) => void }) {
   const t = copy[lang].systems;
   const at = systems.findIndex((s) => s.id === id);
   const s = systems[at];
@@ -64,7 +66,7 @@ export default function Systems({ lang, id, setId, auto, setAuto }: { lang: Lang
       <div className="wrap">
         <div className="top">
           <div><h2>{t.title}</h2><p className="sub">{t.sub}</p></div>
-          <button type="button" className="round" onClick={() => setAuto(!auto)} aria-label={auto ? t.pause : t.play}>{auto ? <Pause size={18} /> : <Play size={18} />}</button>
+          <Tooltip><TooltipTrigger asChild><Button variant="outline" size="icon" className="rounded-full" onClick={() => setAuto(!auto)} aria-label={auto ? t.pause : t.play}>{auto ? <Pause /> : <Play />}</Button></TooltipTrigger><TooltipContent>{auto ? t.pause : t.play}</TooltipContent></Tooltip>
         </div>
 
         <div className="switch">
@@ -97,7 +99,7 @@ export default function Systems({ lang, id, setId, auto, setAuto }: { lang: Lang
                 <div>
                   <h3>{s.name}</h3>
                   <p className="full">{s.full[lang]}</p>
-                  <a className="btn solid" href={`https://${s.host}`} target="_blank" rel="noopener noreferrer">{t.open} {s.host}<ArrowUpRight size={18} /></a>
+                  <div className="actions"><Button asChild><a href={`https://${s.host}`} target="_blank" rel="noopener noreferrer">{t.open} {s.host}<ArrowUpRight /></a></Button><Button variant="outline" onClick={() => onRide(s.id)}><CarTaxiFront />{t.ride}</Button></div>
                 </div>
                 <div>
                   <p>{s.body[lang]}</p>
