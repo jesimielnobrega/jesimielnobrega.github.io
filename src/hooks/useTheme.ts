@@ -1,23 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-export type Theme = 'dark' | 'light';
-
-function getInitialTheme(): Theme {
-  if (typeof window === 'undefined') return 'dark';
-  return (localStorage.getItem('theme') as Theme) ?? 'dark';
-}
+const initial = () => { try { return localStorage.getItem('theme') !== 'light'; } catch { return true; } };
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(getInitialTheme);
-
+  const [isDark, setDark] = useState(initial);
   useEffect(() => {
-    const root = document.documentElement;
-    root.classList.remove('dark', 'light');
-    root.classList.add(theme);
-    localStorage.setItem('theme', theme);
-  }, [theme]);
-
-  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-
-  return { theme, toggleTheme, isDark: theme === 'dark' };
+    const c = document.documentElement.classList;
+    c.toggle('dark', isDark);
+    c.toggle('light', !isDark);
+    try { localStorage.setItem('theme', isDark ? 'dark' : 'light'); } catch { /* fica só nesta visita */ }
+  }, [isDark]);
+  const toggleTheme = useCallback(() => setDark((d) => !d), []);
+  return { isDark, toggleTheme };
 }

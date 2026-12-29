@@ -520,8 +520,8 @@ export default function BugHunterGame({ isOpen, onClose }: BugHunterGameProps) {
                 </div>
                 <h4 className="text-xl sm:text-2xl font-space font-bold text-white mb-2">Bug Hunter: Tech Lead Edition</h4>
                 <p className="text-xs sm:text-sm text-slate-400 max-w-md mb-5 leading-relaxed">
-                  No PC: Mantenha premido o **Espaço** ou use a **Seta Esquerda/Direita** para navegar e disparar simultaneamente! <br />
-                  No Telemóvel: Use o **DPad de Toque** ou toque direto no ecrã.
+                  No PC: Mantenha premido o Espaço ou use a Seta Esquerda/Direita para navegar e disparar simultaneamente! <br />
+                  No Telemóvel: Use o DPad de Toque ou toque direto no ecrã.
                 </p>
 
                 <button

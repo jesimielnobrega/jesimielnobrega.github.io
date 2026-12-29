@@ -1,120 +1,119 @@
-import { motion, type MotionValue } from "framer-motion";
-import { ArrowRight, FileText } from "lucide-react";
-import { type Lang, T } from "../i18n";
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowDown, FileText } from 'lucide-react';
+import { copy, cvUrl, systems, type Lang, type SystemId } from '../content';
+import type { Shell } from '../shell';
+import Prompt from './Prompt';
 
-interface HeroProps {
-  lang: Lang;
-  glowY: MotionValue<number>;
-}
+const TONES = ['#f08a1c', '#4d86f5', '#9b8cf5', '#17a5d0', '#ee2a92'];
 
-const containerAnim = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.09, delayChildren: 0.1 } },
-};
+export default function Hero({ lang, shell, onOpen, onFull }: { lang: Lang; shell: Shell; onOpen: (id: SystemId) => void; onFull: () => void }) {
+  const t = copy[lang].hero;
+  const [word, setWord] = useState(0);
+  const ref = useRef<HTMLElement>(null);
 
-const itemAnim = {
-  hidden: { opacity: 0, y: 24 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] },
-  },
-};
-
-export default function Hero({ lang, glowY }: HeroProps) {
-  const t = T[lang];
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const id = setInterval(() => setWord((w) => (w + 1) % t.words.length), 2600);
+    return () => clearInterval(id);
+  }, [t]);
 
   return (
-    <motion.header
-      id="top"
-      variants={containerAnim}
-      initial="hidden"
-      animate="show"
-      className="hero-grid"
-    >
-      <div>
-        <motion.div variants={itemAnim} className="hero-badge">
-          <span className="badge-dot" />
-          {t.hero.badge}
-        </motion.div>
-
-        <motion.h1 variants={itemAnim} className="hero-title">
-          {t.hero.titleMain}{" "}
-          <span className="text-gradient">{t.hero.titleAccent}</span>
-        </motion.h1>
-
-        <motion.p variants={itemAnim} className="hero-sub">
-          {t.hero.sub}
-        </motion.p>
-
-        <motion.div variants={itemAnim} className="hero-ctas">
-          <a href="#projetos" className="btn-primary">
-            {t.hero.ctaProjects} <ArrowRight size={16} />
-          </a>
-          <a
-            href={
-              lang === "en"
-                ? "cv/CV-JesimielNobrega-EN-Claro.html"
-                : "cv/CV-JesimielNobrega-PT-Claro.html"
-            }
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-ghost"
-          >
-            <FileText size={16} /> {t.hero.cvBtn}
-          </a>
-        </motion.div>
-
-        <motion.div variants={itemAnim} className="flex flex-wrap gap-[clamp(28px,4vw,52px)]">
-          {[
-            { num: t.hero.stat1n, label: t.hero.stat1l },
-            { num: t.hero.stat2n, label: t.hero.stat2l },
-            { num: t.hero.stat3n, label: t.hero.stat3l },
-          ].map((stat, i) => (
-            <div key={i}>
-              <div className="font-space font-bold text-[32px] text-[var(--txt-white)] tracking-[-1.5px]">
-                {stat.num}
-              </div>
-              <div className="text-[13px] text-[var(--txt-subtle)] mt-[3px]">
-                {stat.label}
-              </div>
-            </div>
-          ))}
-        </motion.div>
+    <header className="hero wrap" id="topo" ref={ref} style={{ '--tone': TONES[word] } as React.CSSProperties}>
+      <div className="say">
+        <p className="badge"><i />{t.badge}</p>
+        <h1 aria-label={`${t.lead} ${t.words.join(', ')}`}>
+          <span aria-hidden="true">{t.lead}</span>
+          <span className="roll" aria-hidden="true">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span key={lang + word} initial={{ y: '90%', opacity: 0, rotateX: -60 }} animate={{ y: 0, opacity: 1, rotateX: 0 }} exit={{ y: '-90%', opacity: 0, rotateX: 60 }} transition={{ type: 'spring', stiffness: 210, damping: 24 }}>
+                {t.words[word]}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+        </h1>
+        <p className="sub">{t.sub}</p>
+        <div className="actions">
+          <a className="btn solid" href="#sistemas">{t.see}<ArrowDown size={18} /></a>
+          <a className="btn" href={cvUrl(lang)} target="_blank" rel="noopener noreferrer"><FileText size={18} />{t.cv}</a>
+        </div>
       </div>
+      <Orbit label={t.orbit} onOpen={onOpen} />
+      <Prompt lang={lang} shell={shell} onOpen={onOpen} onFull={onFull} />
+    </header>
+  );
+}
 
-      <motion.div variants={itemAnim} className="hero-photo">
-        <motion.div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            inset: -20,
-            borderRadius: 26,
-            y: glowY,
-            background:
-              "radial-gradient(circle at 50% 30%, #4d6bff, transparent 70%)",
-            opacity: "var(--glow-op)",
-            filter: "blur(32px)",
-          }}
-        />
+/** Os logótipos passam por trás e pela frente do retrato, numa elipse que segue o rato. */
+function Orbit({ label, onOpen }: { label: string; onOpen: (id: SystemId) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const items = useRef<(HTMLButtonElement | null)[]>([]);
 
-        <div className="photo-frame">
-          <img
-            src="./assets/hero.png"
-            alt="Retrato de Jesimiel Nóbrega"
-            loading="eager"
-          />
-          <div className="photo-shade" />
-        </div>
+  useEffect(() => {
+    const el = box.current!;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let raf = 0, last = performance.now(), turn = 0.4, speed = 1, over = false, px = 0, py = 0, tx = 0, ty = 0, seen = true;
+    const place = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      items.current.forEach((b, i) => {
+        if (!b) return;
+        const a = turn + (i / systems.length) * Math.PI * 2;
+        const depth = Math.sin(a);
+        const x = Math.cos(a) * w * 0.43 + px * 14 * depth;
+        const y = depth * h * 0.14 + Math.cos(a) * h * 0.07 + py * 10 * depth;
+        const s = 0.74 + (depth + 1) * 0.2;
+        b.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px) scale(${s})`;
+        b.style.zIndex = depth > 0 ? '3' : '1';
+        b.style.opacity = String(0.55 + (depth + 1) * 0.225);
+      });
+      el.style.setProperty('--px', String(px));
+      el.style.setProperty('--py', String(py));
+    };
+    const frame = (now: number) => {
+      const dt = Math.min(50, now - last) / 1000;
+      last = now;
+      speed += ((over ? 0.08 : 1) - speed) * 0.08;
+      turn += dt * 0.32 * speed;
+      px += (tx - px) * 0.07;
+      py += (ty - py) * 0.07;
+      place();
+      raf = seen ? requestAnimationFrame(frame) : 0;
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      tx = (e.clientX / innerWidth) * 2 - 1;
+      ty = (e.clientY / innerHeight) * 2 - 1;
+    };
+    const enter = () => { over = true; };
+    const leave = () => { over = false; };
+    const watch = new IntersectionObserver(([e]) => {
+      seen = e.isIntersecting;
+      if (seen && !still && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    });
+    place();
+    if (still) return;
+    addEventListener('pointermove', move, { passive: true });
+    el.addEventListener('pointerenter', enter);
+    el.addEventListener('pointerleave', leave);
+    watch.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      watch.disconnect();
+      removeEventListener('pointermove', move);
+      el.removeEventListener('pointerenter', enter);
+      el.removeEventListener('pointerleave', leave);
+    };
+  }, []);
 
-        <div className="photo-loc">
-          <span className="text-accent">◆</span> Luanda · Angola
-        </div>
-
-        <div className="photo-chip animate-floaty">
-          &lt;/&gt; {t.hero.badgeTech}
-        </div>
-      </motion.div>
-    </motion.header>
+  return (
+    <div className="orbit" ref={box} role="group" aria-label={label}>
+      <div className="halo" aria-hidden="true"><i /><i /><i /></div>
+      <img className="me" src="./assets/retrato.webp" srcSet="./assets/retrato-520.webp 520w, ./assets/retrato.webp 900w" sizes="(max-width: 900px) 74vw, 460px" width={900} height={1092} alt="Jesimiel Nóbrega" fetchPriority="high" />
+      {systems.map((s, i) => (
+        <button key={s.id} type="button" ref={(b) => { items.current[i] = b; }} className={s.dark ? 'dark' : undefined} onClick={() => onOpen(s.id)} aria-label={s.name} title={s.name} style={{ '--tone': s.tone } as React.CSSProperties}>
+          <img src={`./assets/logos/${s.logo}`} alt="" />
+        </button>
+      ))}
+    </div>
   );
 }
