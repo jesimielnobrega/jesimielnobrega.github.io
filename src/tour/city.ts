@@ -122,21 +122,27 @@ export class City {
     // As sombras dos edifícios não mudam: calculam-se uma vez e não a cada imagem.
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.ground();
-    this.buildings();
-    this.filler();
-    this.makeTaxi();
-    this.makeTraffic();
-    this.makePins(places);
-    this.lights();
-    this.bake(this.scene, true);
-    this.scene.traverse((m) => { if ((m as THREE.InstancedMesh).isInstancedMesh && m.castShadow) (m as THREE.InstancedMesh).computeBoundingSphere(); });
-    this.renderer.shadowMap.needsUpdate = true;
-    this.reset();
     addEventListener('keydown', this.down);
     addEventListener('keyup', this.up);
     addEventListener('blur', this.clear);
+    this.places = places;
   }
+  private places: Place[] = [];
+
+  /** Monta a cidade aos bocados, com uma folga entre cada um, para a página continuar a responder. */
+  async build() {
+    const rest = () => new Promise<void>((ok) => setTimeout(ok, 16));
+    const steps = [
+      () => this.ground(), () => this.buildings(), () => this.filler(), () => this.makeTaxi(), () => this.makeTraffic(), () => this.makePins(this.places), () => this.lights(),
+      () => this.bake(this.scene, true),
+      () => { this.setNight(document.documentElement.classList.contains('dark')); this.reset(); this.camera.position.set(40, 60, 90); this.camera.updateMatrixWorld(); },
+    ];
+    for (const step of steps) { if (!this.alive) return; step(); await rest(); }
+    await this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+    this.renderer.shadowMap.needsUpdate = true;
+    this.built = true;
+  }
+  private built = false;
 
   // Construção
 
@@ -560,10 +566,6 @@ export class City {
     return undefined;
   }
 
-  /** Prepara os materiais sem travar a página. */
-  async ready() { this.frameSetup(); await this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }
-  private frameSetup() { this.camera.position.set(40, 60, 90); this.camera.updateMatrixWorld(); }
-
   // Ciclo
 
   start(force = false) { if ((this.still && !force) || this.raf || !this.alive) return; this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); }
@@ -630,6 +632,7 @@ export class City {
   private place() { this.taxi.position.set(this.pos.x, 0.05, this.pos.y); this.taxi.rotation.y = this.heading; this.taxi.rotation.order = 'YXZ'; }
 
   private frame(dt: number) {
+    if (!this.built) return;
     this.time += dt;
     const t = this.time;
     if (this.driving) this.move(dt);

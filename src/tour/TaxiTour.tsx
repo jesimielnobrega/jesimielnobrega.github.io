@@ -65,7 +65,7 @@ export default function TaxiTour({ lang, night, ride, onDetails, onOpenChange }:
     let dead = false;
     let ro: ResizeObserver | undefined, io: IntersectionObserver | undefined;
     const near = new IntersectionObserver(async ([e]) => {
-      if (!e.isIntersecting || city.current || dead) return;
+      if (!e.isIntersecting || dead) return;
       near.disconnect();
       setState('load');
       try {
@@ -82,10 +82,9 @@ export default function TaxiTour({ lang, night, ride, onDetails, onOpenChange }:
             const s = String(Math.round(v)); if (kmh.current && kmh.current.textContent !== s) kmh.current.textContent = s;
           },
         }, matchMedia('(prefers-reduced-motion: reduce)').matches);
-        city.current = c;
-        c.setNight(document.documentElement.classList.contains('dark'));
-        await c.ready();
+        await c.build();
         if (dead) { c.dispose(); return; }
+        city.current = c;
         c.size();
         ro = new ResizeObserver(() => c.size()); ro.observe(canvas.current);
         // Só anda quando ocupa uma parte razoável do ecrã: espreitar por baixo da entrada não chega.
