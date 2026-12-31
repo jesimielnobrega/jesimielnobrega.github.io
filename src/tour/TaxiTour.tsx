@@ -26,6 +26,7 @@ export default function TaxiTour({ lang, night, ride, onDetails, onOpenChange }:
   const city = useRef<City>(undefined);
   const dot = useRef<SVGGElement>(null);
   const kmh = useRef<HTMLSpanElement>(null);
+  const beat = useRef(0);
   const [state, setState] = useState<'wait' | 'load' | 'ready' | 'fail'>('wait');
   const [stage, setStage] = useState<Stage>('off');
   const [at, setAt] = useState<SystemId>();
@@ -68,21 +69,27 @@ export default function TaxiTour({ lang, night, ride, onDetails, onOpenChange }:
       near.disconnect();
       setState('load');
       try {
+        // Espera por uma folga, para não travar a entrada da página.
+        await new Promise<void>((ok) => ('requestIdleCallback' in window ? requestIdleCallback(() => ok(), { timeout: 1500 }) : setTimeout(ok, 400)));
         const { City } = await import('./city');
         if (dead || !canvas.current) return;
         const c = new City(canvas.current, systems, {
           onArrive: arrive,
           onLeave: () => setAt(undefined),
           onTick: (x, z, h, v) => {
+            if (beat.current++ % 3) return;
             dot.current?.setAttribute('transform', `translate(${x} ${z}) rotate(${180 - (h * 180) / Math.PI})`);
-            if (kmh.current) kmh.current.textContent = String(Math.round(v));
+            const s = String(Math.round(v)); if (kmh.current && kmh.current.textContent !== s) kmh.current.textContent = s;
           },
         }, matchMedia('(prefers-reduced-motion: reduce)').matches);
         city.current = c;
         c.setNight(document.documentElement.classList.contains('dark'));
+        await c.ready();
+        if (dead) { c.dispose(); return; }
         c.size();
         ro = new ResizeObserver(() => c.size()); ro.observe(canvas.current);
-        io = new IntersectionObserver(([v]) => (v.isIntersecting ? c.start() : c.stop())); io.observe(canvas.current);
+        // Só anda quando ocupa uma parte razoável do ecrã: espreitar por baixo da entrada não chega.
+        io = new IntersectionObserver(([v]) => (v.intersectionRatio > 0.3 ? c.start() : c.stop()), { threshold: [0, 0.31] }); io.observe(canvas.current!);
         setState('ready');
       } catch { if (!dead) setState('fail'); }
     }, { rootMargin: '600px' });
@@ -222,7 +229,7 @@ export default function TaxiTour({ lang, night, ride, onDetails, onOpenChange }:
               <motion.div className="ask" key={turn} initial={{ y: 40, opacity: 0, rotate: -2 }} animate={{ y: 0, opacity: 1, rotate: 0 }} exit={{ y: -20, opacity: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }} aria-live="polite">
                 <Rider n={turn} />
                 <p><span>{t.asks}</span>{who.ask[lang]}</p>
-                <BorderBeam size={130} duration={5} borderWidth={2} colorFrom="#ffd21c" colorTo="#4d6bff" />
+                <BorderBeam />
               </motion.div>
             )}
           </AnimatePresence>

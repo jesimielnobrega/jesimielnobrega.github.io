@@ -33,7 +33,7 @@ export default function App() {
   const [active, setActive] = useState('');
   const [ride, setRide] = useState<Ride>();
   const [touring, setTouring] = useState(false);
-  const page = useRef<HTMLDivElement>(null);
+  const lens = useRef<HTMLDivElement>(null);
   const t = copy[lang];
 
   useEffect(() => {
@@ -49,18 +49,29 @@ export default function App() {
     addEventListener('keydown', key);
     const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setActive(e.target.id)), { rootMargin: '-45% 0px -50% 0px' });
     document.querySelectorAll('.hero, section[id], footer[id]').forEach((s) => io.observe(s));
-    return () => { removeEventListener('keydown', key); io.disconnect(); };
+    // Fora do ecrã, as animações de cada secção param.
+    const away = new IntersectionObserver((es) => es.forEach((e) => e.target.toggleAttribute('data-away', !e.isIntersecting)), { rootMargin: '80px' });
+    document.querySelectorAll('.hero, section[id], footer[id]').forEach((s) => away.observe(s));
+    return () => { removeEventListener('keydown', key); io.disconnect(); away.disconnect(); };
   }, []);
 
   /** A luz da grelha segue o rato. */
   useEffect(() => {
+    let raf = 0, x = 0, y = 0;
     const move = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
-      page.current?.style.setProperty('--mx', `${e.clientX}px`);
-      page.current?.style.setProperty('--my', `${e.clientY}px`);
+      x = e.clientX; y = e.clientY;
+      raf ||= requestAnimationFrame(() => {
+        raf = 0;
+        // A lente anda e a grelha lá dentro anda ao contrário, por isso as linhas ficam no sítio. Só mexe em camadas, não refaz a página.
+        const a = lens.current, b = a?.firstElementChild as HTMLElement | null;
+        if (!a || !b) return;
+        a.style.transform = `translate3d(${x - 240}px,${y - 240}px,0)`;
+        b.style.transform = `translate3d(${240 - x}px,${240 - y}px,0)`;
+      });
     };
     addEventListener('pointermove', move, { passive: true });
-    return () => removeEventListener('pointermove', move);
+    return () => { cancelAnimationFrame(raf); removeEventListener('pointermove', move); };
   }, []);
 
   const go = useCallback((s: string) => {
@@ -83,10 +94,10 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={150}>
-    <div ref={page} className={touring ? 'page touring' : 'page'}>
+    <div className={touring ? 'page touring' : 'page'}>
       <a className="skip" href="#sistemas">{t.skip}</a>
       <ScrollProgress />
-      <div className="mesh" aria-hidden="true" />
+      <div className="mesh" aria-hidden="true"><div className="lens" ref={lens}><i /></div></div>
 
       <div className="bar">
         <nav className="wrap" aria-label={t.menu}>
@@ -106,7 +117,7 @@ export default function App() {
       <main>
         <Hero lang={lang} shell={shell} onOpen={open} onFull={() => setTerm(true)} onTour={() => tour()} />
         <TaxiTour lang={lang} night={isDark} ride={ride} onDetails={open} onOpenChange={setTouring} />
-        <Systems lang={lang} id={id} setId={setId} auto={auto} setAuto={setAuto} onRide={(s) => tour('free', s)} />
+        <Systems lang={lang} id={id} setId={setId} auto={auto && !touring} setAuto={setAuto} onRide={(s) => tour('free', s)} />
         <Demos lang={lang} />
         <About lang={lang} />
         <Games lang={lang} tick={bug || pairs || touring} onTaxi={() => tour('race')} onBug={() => setBug(true)} onPairs={() => setPairs(true)} />

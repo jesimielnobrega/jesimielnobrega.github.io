@@ -18,7 +18,7 @@ const Num = ({ to, lang, from = to }: { to: number; lang: Lang; from?: number })
 /** React Bits SpotlightCard nas cores do site. */
 function Card({ tone, className = '', children }: { tone: string; className?: string; children: React.ReactNode }) {
   return (
-    <SpotlightCard className={`demo ${className}`} spotlightColor={tone} intensity={0.3} spotlightSize={380} style={{ '--tone': tone, '--spotlight-card-surface': 'transparent', '--spotlight-card-border': 'var(--line)', '--spotlight-card-shadow': 'none' } as React.CSSProperties}>
+    <SpotlightCard className={`demo ${className}`} color={tone} style={{ '--tone': tone } as React.CSSProperties}>
       {children}
     </SpotlightCard>
   );
@@ -68,17 +68,33 @@ function MapDemo({ lang }: { lang: Lang }) {
       ox = (w - k * (X1 - X0)) / 2; oy = (h - k * (Y0 - Y1)) / 2;
       draw(performance.now());
     };
+    // Os pontos parados ficam pintados à parte; em cada imagem só se desenham os que estão acesos.
+    const base = document.createElement('canvas');
+    let key = '';
+    const rest = (light: boolean) => {
+      const want = `${c.width}x${c.height}${light}`;
+      if (key === want || !c.width) return;
+      key = want; base.width = c.width; base.height = c.height;
+      const b = base.getContext('2d')!; b.scale(c.width / w, c.height / h);
+      b.fillStyle = light ? 'rgba(17,19,24,.2)' : 'rgba(255,255,255,.17)';
+      b.beginPath();
+      for (let i = 0; i < dots.length; i += 2) { const [x, y] = pt(dots[i], dots[i + 1]); b.moveTo(x + k * 0.1, y); b.arc(x, y, k * 0.1, 0, 7); }
+      b.fill();
+    };
     const draw = (now: number) => {
       const light = document.documentElement.classList.contains('light');
+      rest(light);
       const [lx, ly] = pt(provinces[0][1], provinces[0][2]);
       g.clearRect(0, 0, w, h);
-      for (let i = 0; i < dots.length; i += 2) {
+      if (base.width) g.drawImage(base, 0, 0, w, h);
+      if (rings.length || mouse.x > -900) for (let i = 0; i < dots.length; i += 2) {
         const [x, y] = pt(dots[i], dots[i + 1]);
         let glow = 0;
         for (const r of rings) { const d = Math.abs(Math.hypot(x - lx, y - ly) - r.t * w * 0.9); if (d < 26) glow = Math.max(glow, (1 - d / 26) * (1 - r.t) * (r.mine ? 1 : 0.5)); }
         const m = Math.max(0, 1 - Math.hypot(x - mouse.x, y - mouse.y) / 70);
         const v = Math.max(glow, m * 0.8);
-        g.fillStyle = v > 0.04 ? `rgba(240,138,28,${0.25 + v * 0.75})` : light ? 'rgba(17,19,24,.2)' : 'rgba(255,255,255,.17)';
+        if (v <= 0.04) continue;
+        g.fillStyle = `rgba(240,138,28,${0.25 + v * 0.75})`;
         g.beginPath(); g.arc(x, y, k * 0.1 + v * k * 0.07, 0, 7); g.fill();
       }
       for (const s of shots) {
@@ -103,6 +119,8 @@ function MapDemo({ lang }: { lang: Lang }) {
     };
     let last = 0;
     const loop = (now: number) => {
+      raf = seen ? requestAnimationFrame(loop) : 0;
+      if (now - last < 24) return;
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       if (now > next) { shots.push({ i: 1 + Math.floor(Math.random() * 20), t: 0 }); next = now + 900 + Math.random() * 900; }
       for (const s of shots) { s.t += dt * (s.mine ? 0.75 : 0.6); if (s.t >= 1.0 && s.t - dt * 0.76 < 1.0) rings.push({ t: 0, mine: s.mine }); }
@@ -110,7 +128,6 @@ function MapDemo({ lang }: { lang: Lang }) {
       for (const r of rings) r.t += dt * 0.6;
       rings = rings.filter((r) => r.t < 1);
       draw(now);
-      raf = seen ? requestAnimationFrame(loop) : 0;
     };
     fire.current = (i, mine) => { if (still) draw(performance.now()); else shots.push({ i, t: 0, mine }); };
     const near = (e: PointerEvent) => {

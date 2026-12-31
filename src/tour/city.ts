@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SystemId } from '../content';
 
 export interface Place { id: SystemId; name: string; logo: string; tone: string; dark?: boolean }
@@ -69,23 +70,30 @@ export class City {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   /** Árvores que encolhem quando tapam o táxi. */
-  private shy: THREE.Object3D[] = [];
+  private shy: { mesh: THREE.InstancedMesh; i: number; x: number; z: number; turn: number; size: number; s: number }[] = [];
+  /** Edifícios em caixa, só para saber em qual se tocou. */
+  private hits: THREE.Mesh[] = [];
+  /** Todas as peças opacas partilham este material: a cor vai nos vértices. */
+  private solid = new THREE.MeshLambertMaterial({ vertexColors: true });
   private camera = new THREE.PerspectiveCamera(42, 1, 0.5, 420);
-  private mats = new Map<string, THREE.MeshStandardMaterial>();
-  private glass = new THREE.MeshStandardMaterial({ color: '#27324f', roughness: 0.25, metalness: 0.1 });
-  private lamp = new THREE.MeshStandardMaterial({ color: '#fff3cf' });
-  private sea = new THREE.MeshStandardMaterial({ color: '#1b5fa8', roughness: 0.35, flatShading: true });
+  private mats = new Map<string, THREE.MeshLambertMaterial>();
+  private glass = new THREE.MeshLambertMaterial({ color: '#27324f' });
+  private lamp = new THREE.MeshLambertMaterial({ color: '#fff3cf' });
+  private sea = new THREE.MeshLambertMaterial({ color: '#1b5fa8', flatShading: true });
   private hemi = new THREE.HemisphereLight('#ffffff', '#6b7fae', 1.6);
   private sun = new THREE.DirectionalLight('#ffffff', 2.4);
-  private beams: THREE.SpotLight[] = [];
+  private beam!: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private blobs!: THREE.InstancedMesh;
+  private tide = { value: 0 };
   private taxi = new THREE.Group();
   private wheels: THREE.Object3D[] = [];
   private pins: { id: SystemId; sprite: THREE.Sprite; y: number }[] = [];
   private rings: { id: SystemId; mesh: THREE.Mesh; x: number; z: number }[] = [];
   private solids: { x: number; z: number; w: number; d: number; id?: SystemId }[] = [];
   private traffic: { g: THREE.Group; path: V2[]; s: number; v: number }[] = [];
-  private clouds: THREE.Group[] = [];
-  private waves!: THREE.PlaneGeometry;
+  private clouds!: THREE.InstancedMesh;
+  private sky: THREE.Vector3[] = [];
+  private o = new THREE.Object3D();
   private pos = new THREE.Vector2(START.x, START.z);
   private heading = START.heading;
   private speed = 0;
@@ -97,7 +105,9 @@ export class City {
   private raf = 0;
   private last = 0;
   private time = 0;
-  private slow = 0;
+  private spent = 0;
+  private count = 0;
+  private skip = 0;
   private ratio: number;
   private alive = true;
   private keys = new Set<string>();
@@ -106,9 +116,11 @@ export class City {
 
   constructor(private canvas: HTMLCanvasElement, places: Place[], private ev: CityEvents, private still: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.ratio = Math.min(devicePixelRatio, 1.75);
+    this.ratio = Math.min(devicePixelRatio, 1.5);
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.shadowMap.enabled = true;
+    // As sombras dos edifícios não mudam: calculam-se uma vez e não a cada imagem.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.ground();
     this.buildings();
@@ -117,6 +129,9 @@ export class City {
     this.makeTraffic();
     this.makePins(places);
     this.lights();
+    this.bake(this.scene, true);
+    this.scene.traverse((m) => { if ((m as THREE.InstancedMesh).isInstancedMesh && m.castShadow) (m as THREE.InstancedMesh).computeBoundingSphere(); });
+    this.renderer.shadowMap.needsUpdate = true;
     this.reset();
     addEventListener('keydown', this.down);
     addEventListener('keyup', this.up);
@@ -125,10 +140,10 @@ export class City {
 
   // Construção
 
-  private mat(color: string, extra: THREE.MeshStandardMaterialParameters = {}) {
+  private mat(color: string, extra: THREE.MeshLambertMaterialParameters = {}) {
     const key = color + JSON.stringify(extra);
     let m = this.mats.get(key);
-    if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra }); this.mats.set(key, m); }
+    if (!m) { m = new THREE.MeshLambertMaterial({ color, ...extra }); this.mats.set(key, m); }
     return m;
   }
 
@@ -200,9 +215,13 @@ export class City {
     const zeb = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.2, 0.6), this.mat('#f4f5f8'), zebra.length);
     zebra.forEach(([x, z, h], i) => { o.position.set(x, 0.09, z); o.rotation.set(-Math.PI / 2, 0, h ? 0 : Math.PI / 2); o.updateMatrix(); zeb.setMatrixAt(i, o.matrix); });
     s.add(zeb);
-    this.waves = new THREE.PlaneGeometry(520, 520, 44, 44);
-    const sea = new THREE.Mesh(this.waves, this.sea);
-    sea.rotation.x = -Math.PI / 2; sea.position.y = -1.9;
+    // As ondas são calculadas na placa gráfica.
+    this.sea.onBeforeCompile = (sh) => {
+      sh.uniforms.tide = this.tide;
+      sh.vertexShader = 'uniform float tide;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z += sin(position.x * .09 + tide) * .35 + cos(position.y * .11 + tide * .8) * .35;');
+    };
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(520, 520, 44, 44), this.sea);
+    sea.rotation.x = -Math.PI / 2; sea.position.y = -1.9; sea.userData.live = true;
     s.add(sea);
   }
 
@@ -212,6 +231,8 @@ export class City {
     this.scene.add(g);
     const side = Math.abs(Math.sin(turn)) > 0.5;
     this.solids.push({ x: at[0], z: at[1], w: side ? d : w, d: side ? w : d, id });
+    const tall = { ipel: 17, sge: 26, sipe: 15, piga: 15, etp: 14 }[id as string] ?? 10;
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(side ? d : w, tall, side ? w : d)); hit.position.set(at[0], tall / 2, at[1]); hit.userData.id = id; hit.updateMatrixWorld(); this.hits.push(hit);
     return g;
   }
 
@@ -283,7 +304,7 @@ export class City {
     const gear = new THREE.Group(); gear.position.set(-6.5, 3.4, 5.2); g.add(gear);
     const wheel = this.cyl(gear, 1.7, 1.7, 0.5, '#ffb02e', 0, -0.25, 0, 20); wheel.rotation.x = Math.PI / 2; wheel.position.y = 0;
     for (let i = 0; i < 8; i++) { const t = this.box(gear, 0.7, 0.8, 0.5, '#ffb02e'); const a = (i / 8) * Math.PI * 2; t.position.set(Math.cos(a) * 1.9, Math.sin(a) * 1.9, 0); t.rotation.z = a + Math.PI / 2; }
-    gear.userData.spin = 0.5; this.spinners.push(gear);
+    gear.userData.spin = 0.5; gear.userData.live = true; this.bake(gear); this.spinners.push(gear);
   }
   private spinners: THREE.Object3D[] = [];
 
@@ -304,22 +325,21 @@ export class City {
     trunk.push([-31, -8], [-31, 8], [31, -8], [31, 20], [-31, 20], [-44.5, -34], [44.5, 14], [45, -16], [-46, 33], [-45, -8], [-45, 4]);
     const round = new THREE.IcosahedronGeometry(2, 0), leaf = new THREE.ConeGeometry(0.7, 4.2, 4);
     leaf.rotateX(Math.PI / 2); leaf.translate(0, 0, 2); leaf.scale(1, 0.25, 1);
-    trunk.forEach(([x, z], i) => {
-      const k = 0.8 + ((i * 37) % 10) / 22;
-      const g = new THREE.Group(); g.position.set(x, 0, z); this.scene.add(g); this.shy.push(g);
-      this.cyl(g, 0.28, 0.38, 2.4, '#7a5638', 0, 0, 0, 7);
-      const t = this.add(g, round, this.mat(['#3f9a5b', '#58b368', '#2f8250'][i % 3], { flatShading: true }), 0, 3.6 * k + 0.4, 0);
-      t.scale.setScalar(k); t.rotation.y = i;
+    ['#3f9a5b', '#58b368', '#2f8250'].forEach((c, v) => {
+      const g = new THREE.Group();
+      this.cyl(g, 0.28, 0.38, 2.6, '#7a5638', 0, 0, 0, 7);
+      this.add(g, round, this.mat(c, { flatShading: true }), 0, 3.9, 0);
+      this.plant(g, trunk.flatMap(([x, z], i) => (i % 3 === v ? [[x, z, i, 0.84 + ((i * 37) % 10) / 24]] : [])));
     });
-    palm.forEach(([x, z], i) => {
-      const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = i * 1.3; this.scene.add(g); this.shy.push(g);
-      this.cyl(g, 0.2, 0.36, 6, '#8c6a45', 0, 0, 0, 6).rotation.z = 0.06;
-      for (let k = 0; k < 7; k++) { const l = this.add(g, leaf, '#4aa564', -0.35, 6, 0); l.rotation.set(0.35, (k / 7) * Math.PI * 2, 0, 'YXZ'); }
-    });
+    const p = new THREE.Group();
+    this.cyl(p, 0.2, 0.36, 6, '#8c6a45', 0, 0, 0, 6).rotation.z = 0.06;
+    for (let k = 0; k < 7; k++) { const l = this.add(p, leaf, '#4aa564', -0.35, 6, 0); l.rotation.set(0.35, (k / 7) * Math.PI * 2, 0, 'YXZ'); }
+    this.plant(p, palm.map(([x, z], i) => [x, z, i * 1.3, 1]));
     // Um imbondeiro na rotunda da paragem
-    const b = new THREE.Group(); b.position.set(-9.5, 0, 36); this.scene.add(b); this.shy.push(b);
+    const b = new THREE.Group();
     this.cyl(b, 1.1, 2, 6, '#a08066', 0, 0, 0, 9);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, r = this.cyl(b, 0.2, 0.5, 3.6, '#a08066', Math.cos(a) * 1.5, 5.3, Math.sin(a) * 1.5, 6); r.rotation.set(Math.sin(a) * 0.8, 0, -Math.cos(a) * 0.8); this.add(b, round, this.mat('#6fae5c', { flatShading: true }), Math.cos(a) * 3.1, 8.6, Math.sin(a) * 3.1).scale.set(0.75, 0.42, 0.75); }
+    this.plant(b, [[-9.5, 36, 0, 1]]);
     this.solids.push({ x: -9.5, z: 36, w: 3.4, d: 3.4 });
 
     for (const x of VX) for (const z of [-14, 14]) { this.cyl(this.scene, 0.1, 0.14, 5.4, '#5b6278', x + 6, 0, z, 6); this.box(this.scene, 1.6, 0.18, 0.4, '#5b6278', x + 5.3, 5.3, z); this.add(this.scene, new THREE.SphereGeometry(0.34, 10, 8), this.lamp, x + 4.7, 5.2, z, false); }
@@ -327,11 +347,69 @@ export class City {
     this.box(this.scene, 6, 0.3, 2.6, '#2f6fd6', 9.8, 3.4, 37); for (const x of [7.2, 12.4]) this.box(this.scene, 0.2, 3.4, 0.2, '#e8ecf6', x, 0, 37.8); this.box(this.scene, 4.6, 0.5, 0.9, '#ffffff', 9.8, 0.6, 37.6);
     this.solids.push({ x: 9.8, z: 37.4, w: 6, d: 2.6 });
 
-    for (let i = 0; i < 6; i++) {
-      const c = new THREE.Group();
-      for (let k = 0; k < 4; k++) { const p = this.add(c, round, this.mat('#ffffff', { flatShading: true, transparent: true, opacity: 0.92 }), k * 3 - 4, (k % 2) * 0.8, (k % 3) - 1, false); p.scale.set(1.4, 0.8, 1.1); p.receiveShadow = false; }
-      c.position.set(-90 + i * 34, 38 + (i % 3) * 5, -60 + ((i * 53) % 90)); this.scene.add(c); this.clouds.push(c);
-    }
+    const c = new THREE.Group();
+    for (let k = 0; k < 4; k++) this.add(c, round, this.mat('#ffffff', { flatShading: true }), k * 3 - 4, (k % 2) * 0.8, (k % 3) - 1, false).scale.set(1.4, 0.8, 1.1);
+    this.bake(c);
+    this.clouds = new THREE.InstancedMesh((c.children[0] as THREE.Mesh).geometry, this.solid, 6);
+    this.clouds.frustumCulled = false; this.clouds.userData.live = true; this.scene.add(this.clouds);
+    for (let i = 0; i < 6; i++) this.sky.push(new THREE.Vector3(-90 + i * 34, 38 + (i % 3) * 5, -60 + ((i * 53) % 90)));
+  }
+
+  /** Repete a mesma árvore em vários sítios com um só desenho. */
+  private plant(g: THREE.Group, at: number[][]) {
+    this.bake(g);
+    const mesh = new THREE.InstancedMesh((g.children[0] as THREE.Mesh).geometry, this.solid, at.length);
+    mesh.castShadow = mesh.receiveShadow = true; mesh.userData.live = true;
+    this.scene.add(mesh);
+    at.forEach(([x, z, turn, size], i) => { const t = { mesh, i, x, z, turn, size, s: 1 }; this.shy.push(t); this.stand(t); });
+  }
+
+  private stand(t: { mesh: THREE.InstancedMesh; i: number; x: number; z: number; turn: number; size: number; s: number }) {
+    const o = this.o; o.position.set(t.x, 0, t.z); o.rotation.set(0, t.turn, 0); o.scale.setScalar(Math.max(0.0001, t.size * t.s)); o.updateMatrix();
+    t.mesh.setMatrixAt(t.i, o.matrix); t.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * Junta as peças de um grupo numa só malha por material. A cidade tem centenas de caixas,
+   * e cada malha separada custa um pedido de desenho em cada imagem.
+   */
+  private bake(root: THREE.Object3D, shadows = false) {
+    root.updateMatrixWorld(true);
+    const back = new THREE.Matrix4().copy(root.matrixWorld).invert(), at = new THREE.Matrix4(), one = new THREE.Matrix4();
+    const lots = new Map<string, { mat: THREE.Material; cast: boolean; geos: THREE.BufferGeometry[] }>(), old: THREE.Mesh[] = [];
+    const visit = (n: THREE.Object3D) => {
+      if (n !== root && n.userData.live) return;
+      const m = n as THREE.Mesh;
+      if (m.isMesh) {
+        const src = m.material as THREE.MeshLambertMaterial, own = src === this.glass || src === this.lamp, cast = shadows && m.castShadow && !own;
+        const key = src === this.glass ? 'glass' : src === this.lamp ? 'lamp' : cast ? 'cast' : 'flat';
+        if (!lots.has(key)) lots.set(key, { mat: own ? src : this.solid, cast, geos: [] });
+        const many = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh) : undefined;
+        for (let i = 0; i < (many?.count ?? 1); i++) {
+          at.multiplyMatrices(back, m.matrixWorld);
+          if (many) { many.getMatrixAt(i, one); at.multiply(one); }
+          const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+          for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+          g.applyMatrix4(at);
+          if (src.flatShading) g.computeVertexNormals();
+          if (!own) {
+            const c = new Float32Array(g.attributes.position.count * 3);
+            for (let k = 0; k < c.length; k += 3) { c[k] = src.color.r; c[k + 1] = src.color.g; c[k + 2] = src.color.b; }
+            g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+          }
+          lots.get(key)!.geos.push(g);
+        }
+        old.push(m);
+      }
+      n.children.forEach(visit);
+    };
+    visit(root);
+    old.forEach((m) => { m.removeFromParent(); m.geometry.dispose(); });
+    lots.forEach(({ mat, cast, geos }) => {
+      const m = new THREE.Mesh(mergeGeometries(geos), mat);
+      m.castShadow = cast; m.receiveShadow = true; m.userData.live = true;
+      geos.forEach((g) => g.dispose()); root.add(m);
+    });
   }
 
   /** Um Hiace azul e branco. */
@@ -345,20 +423,43 @@ export class City {
     for (const x of [-0.85, 0.85]) { this.box(g, 0.5, 0.32, 0.1, this.lamp, x, 1.15, 2.81, false); this.box(g, 0.4, 0.32, 0.1, '#e5383b', x, 1.15, -2.81, false); }
     const tyre = new THREE.CylinderGeometry(0.52, 0.52, 0.4, 14); tyre.rotateZ(Math.PI / 2);
     const out: THREE.Object3D[] = [];
-    for (const x of [-1.15, 1.15]) for (const z of [-1.75, 1.75]) { const w = this.add(g, tyre, '#1b1d26', x, 0.52, z); this.box(w, 0.44, 0.34, 0.34, '#c8cedb', 0, -0.17, 0, false); out.push(w); }
+    for (const x of [-1.15, 1.15]) for (const z of [-1.75, 1.75]) { const w = this.add(g, tyre, '#1b1d26', x, 0.52, z); this.box(w, 0.44, 0.34, 0.34, '#c8cedb', 0, -0.17, 0, false); out.push(this.pivot(g, w)); }
     return out;
+  }
+
+  /** Passa uma peça que roda para um grupo próprio, para o resto se poder juntar. */
+  private pivot(parent: THREE.Object3D, w: THREE.Mesh) {
+    const g = new THREE.Group(); g.position.copy(w.position); w.position.set(0, 0, 0); g.add(w); parent.add(g);
+    const keep = g.position.clone(); g.position.set(0, 0, 0); this.bake(g); g.position.copy(keep); g.userData.live = true;
+    return g;
   }
 
   private makeTaxi() {
     this.wheels = this.van(this.taxi, '#1f6fe0', '#ffffff');
     this.box(this.taxi, 1.5, 0.42, 0.7, '#ffd21c', 0, 3.12, 0.9);
+    this.bake(this.taxi); this.taxi.userData.live = true;
     this.taxi.scale.setScalar(1.15);
     this.scene.add(this.taxi);
-    for (const x of [-0.8, 0.8]) {
-      const l = new THREE.SpotLight('#fff1c9', 0, 34, 0.5, 0.6, 1.1);
-      l.position.set(x, 1.4, 2.8); l.target.position.set(x * 1.6, 0, 14);
-      this.taxi.add(l, l.target); this.beams.push(l);
-    }
+    // A luz dos faróis é uma mancha no chão: um foco a sério custaria luz em cada ponto do ecrã.
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+    const x = c.getContext('2d')!, l = x.createRadialGradient(64, 256, 8, 64, 236, 236);
+    l.addColorStop(0, 'rgba(255,236,190,.95)'); l.addColorStop(0.35, 'rgba(255,232,180,.42)'); l.addColorStop(1, 'rgba(255,228,170,0)');
+    x.fillStyle = l; x.beginPath(); x.moveTo(40, 256); x.lineTo(88, 256); x.lineTo(128, 0); x.lineTo(0, 0); x.fill();
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const geo = new THREE.PlaneGeometry(9, 15); geo.rotateX(-Math.PI / 2); geo.rotateY(Math.PI);
+    this.beam = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6 }));
+    this.beam.position.set(0, 0.12, 10); this.beam.userData.live = true; this.taxi.add(this.beam);
+    // Sombra dos carros
+    const d = document.createElement('canvas'); d.width = d.height = 64;
+    const y = d.getContext('2d')!, r = y.createRadialGradient(32, 32, 12, 32, 32, 32);
+    r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(1, 'rgba(0,0,0,0)'); y.fillStyle = r; y.fillRect(0, 0, 64, 64);
+    const floor = new THREE.PlaneGeometry(4.6, 8.4); floor.rotateX(-Math.PI / 2);
+    this.blobs = new THREE.InstancedMesh(floor, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(d), transparent: true, depthWrite: false }), 6);
+    this.blobs.frustumCulled = false; this.blobs.userData.live = true; this.scene.add(this.blobs);
+  }
+
+  private blob(i: number, g: THREE.Object3D, k: number) {
+    const o = this.o; o.position.set(g.position.x - 0.35, 0.1, g.position.z - 0.35); o.rotation.set(0, g.rotation.y, 0); o.scale.setScalar(k); o.updateMatrix(); this.blobs.setMatrixAt(i, o.matrix);
   }
 
   private makeTraffic() {
@@ -369,7 +470,7 @@ export class City {
       const t = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 12); t.rotateZ(Math.PI / 2);
       for (const x of [-1, 1]) for (const z of [-1.35, 1.35]) this.add(g, t, '#1b1d26', x, 0.45, z);
       for (const x of [-0.7, 0.7]) this.box(g, 0.4, 0.25, 0.1, this.lamp, x, 0.8, 2.16, false);
-      this.scene.add(g); this.traffic.push({ g, path: loops[l], s, v: 7 + s * 4 });
+      this.bake(g); g.userData.live = true; this.scene.add(g); this.traffic.push({ g, path: loops[l], s, v: 7 + s * 4 });
     });
   }
 
@@ -399,9 +500,9 @@ export class City {
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false, fog: false }));
       const { at, stop } = SITES[p.id], y = { etp: 20, ipel: 22, sipe: 21, piga: 20, sge: 33, reprogest: 16, ipil: 18 }[p.id as string] ?? 18;
       sprite.position.set(at[0], y, at[1]); sprite.scale.set(13, 7.6, 1); sprite.renderOrder = 5; sprite.userData.id = p.id;
-      this.scene.add(sprite); this.pins.push({ id: p.id, sprite, y });
+      sprite.userData.live = true; this.scene.add(sprite); this.pins.push({ id: p.id, sprite, y });
       const mesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: p.tone, transparent: true, opacity: 0.9, toneMapped: false }));
-      mesh.position.set(stop[0], 0.12, stop[1]); this.scene.add(mesh); this.rings.push({ id: p.id, mesh, x: stop[0], z: stop[1] });
+      mesh.position.set(stop[0], 0.12, stop[1]); mesh.userData.live = true; this.scene.add(mesh); this.rings.push({ id: p.id, mesh, x: stop[0], z: stop[1] });
     });
   }
 
@@ -423,7 +524,7 @@ export class City {
     this.glass.color.set(night ? '#ffcf7a' : '#3b5f8f'); this.glass.emissive.set(night ? '#ffb648' : '#000000'); this.glass.emissiveIntensity = night ? 0.95 : 0;
     this.lamp.emissive.set(night ? '#ffe6a3' : '#000000'); this.lamp.emissiveIntensity = night ? 2.4 : 0;
     this.sea.color.set(night ? '#132a6b' : '#2b8fd0');
-    this.beams.forEach((b) => { b.intensity = night ? 130 : 0; });
+    this.beam.visible = night;
     if (this.still) this.frame(0);
   }
 
@@ -454,9 +555,14 @@ export class City {
     ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.camera);
     const pin = ray.intersectObjects(this.pins.map((p) => p.sprite))[0];
     if (pin) return pin.object.userData.id;
-    for (const h of ray.intersectObjects(this.scene.children, true).slice(0, 4)) { let o: THREE.Object3D | null = h.object; while (o) { if (o.userData.id) return o.userData.id; o = o.parent; } }
+    const hit = ray.intersectObjects(this.hits)[0];
+    if (hit) return hit.object.userData.id;
     return undefined;
   }
+
+  /** Prepara os materiais sem travar a página. */
+  async ready() { this.frameSetup(); await this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }
+  private frameSetup() { this.camera.position.set(40, 60, 90); this.camera.updateMatrixWorld(); }
 
   // Ciclo
 
@@ -464,12 +570,17 @@ export class City {
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
 
   private loop = (now: number) => {
-    const dt = (now - this.last) / 1000; this.last = now;
-    // Telefones lentos: baixa a resolução antes de baixar a fluidez.
-    if (dt > 0.034) this.slow++; else this.slow = Math.max(0, this.slow - 1);
-    if (this.slow > 40 && this.ratio > 0.8) { this.ratio = Math.max(0.8, this.ratio * 0.75); this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false); this.slow = 0; }
-    this.frame(Math.min(dt, 0.05));
     this.raf = requestAnimationFrame(this.loop);
+    // Enquanto é só cenário, uma imagem em cada duas chega; a conduzir, usa todas.
+    if (!this.driving && (this.skip ^= 1)) return;
+    const dt = (now - this.last) / 1000; this.last = now;
+    if (dt < 0.25) { this.spent += dt; this.count++; }
+    // Placas lentas: baixa a resolução antes de baixar a fluidez.
+    if (this.count >= 40) {
+      const mean = this.spent / this.count; this.spent = this.count = 0;
+      if (mean > (this.driving ? 0.021 : 0.042) && this.ratio > 0.6) { this.ratio = Math.max(0.6, this.ratio * 0.8); this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight, false); }
+    }
+    this.frame(Math.min(dt, 0.05));
   };
 
   private down = (e: KeyboardEvent) => {
@@ -541,10 +652,10 @@ export class City {
     this.pins.forEach((p, i) => { p.sprite.position.y = p.y + Math.sin(t * 1.6 + i) * 0.5; const far = this.camera.position.distanceTo(p.sprite.position), s = Math.max(6.4, Math.min(17, far * 0.15)); p.sprite.scale.set(s, s * 0.586, 1); });
     this.rings.forEach((r, i) => { const k = 1 + Math.sin(t * 3 + i) * 0.09 + (r.id === this.goal ? 0.25 : 0); r.mesh.scale.set(k, 1, k); });
     this.spinners.forEach((s) => { s.rotation.z += dt * s.userData.spin; });
-    this.clouds.forEach((c, i) => { c.position.x += dt * (1 + i * 0.15); if (c.position.x > 120) c.position.x = -120; });
-    const w = this.waves.attributes.position;
-    for (let i = 0; i < w.count; i++) w.setZ(i, Math.sin(w.getX(i) * 0.09 + t) * 0.35 + Math.cos(w.getY(i) * 0.11 + t * 0.8) * 0.35);
-    w.needsUpdate = true;
+    this.sky.forEach((c, i) => { c.x += dt * (1 + i * 0.15); if (c.x > 120) c.x = -120; this.o.position.copy(c); this.o.rotation.set(0, 0, 0); this.o.scale.setScalar(1); this.o.updateMatrix(); this.clouds.setMatrixAt(i, this.o.matrix); });
+    this.clouds.instanceMatrix.needsUpdate = true;
+    this.blob(5, this.taxi, 1.1); this.traffic.forEach((c, i) => this.blob(i, c.g, 0.82)); this.blobs.instanceMatrix.needsUpdate = true;
+    this.tide.value = t;
 
     const cam = this.camera, tall = cam.aspect < 1;
     if (this.driving) {
@@ -562,11 +673,13 @@ export class City {
     }
     const ax = cam.position.x, az = cam.position.z, dx = this.pos.x - ax, dz = this.pos.y - az, len = dx * dx + dz * dz || 1;
     for (const o of this.shy) {
-      const k = Math.min(1, ((o.position.x - ax) * dx + (o.position.z - az) * dz) / len);
-      const off = Math.hypot(o.position.x - ax - dx * Math.max(0, k), o.position.z - az - dz * Math.max(0, k));
-      const hide = this.driving && k < 0.93 && off < (o.scale.x < 0.99 ? 7.5 : 6);
-      const s = o.scale.x + ((hide ? 0.001 : 1) - o.scale.x) * (dt ? 1 - Math.exp(-dt * 7) : 1);
-      o.scale.setScalar(s); o.visible = s > 0.03;
+      const k = Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / len), on = Math.max(0, k);
+      const hide = this.driving && k < 0.93 && Math.hypot(o.x - ax - dx * on, o.z - az - dz * on) < (o.s < 0.99 ? 7.5 : 6);
+      const goal = hide ? 0 : 1;
+      if (o.s === goal) continue;
+      o.s += (goal - o.s) * (dt ? 1 - Math.exp(-dt * 7) : 1);
+      if (Math.abs(goal - o.s) < 0.01) o.s = goal;
+      this.stand(o);
     }
     cam.lookAt(this.lookAt);
     this.renderer.render(this.scene, cam);
@@ -576,6 +689,6 @@ export class City {
     this.alive = false; this.stop();
     removeEventListener('keydown', this.down); removeEventListener('keyup', this.up); removeEventListener('blur', this.clear);
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); });
-    this.mats.forEach((m) => m.dispose()); this.renderer.dispose();
+    this.mats.forEach((m) => m.dispose()); [this.solid, this.glass, this.lamp, this.sea].forEach((m) => m.dispose()); this.renderer.dispose();
   }
 }

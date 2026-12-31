@@ -16,6 +16,7 @@ export default function Systems({ lang, id, setId, auto, setAuto, onRide }: { la
   const [dir, setDir] = useState(1);
   const box = useRef<HTMLElement>(null);
   const moved = useRef(false);
+  const area = useRef<DOMRect>(undefined);
   const rail = useRef<HTMLDivElement>(null);
   const rx = useSpring(useMotionValue(0), { stiffness: 140, damping: 18 });
   const ry = useSpring(useMotionValue(0), { stiffness: 140, damping: 18 });
@@ -56,13 +57,14 @@ export default function Systems({ lang, id, setId, auto, setAuto, onRide }: { la
 
   const tilt = (e: React.PointerEvent) => {
     if (e.pointerType === 'touch') return;
-    const r = e.currentTarget.getBoundingClientRect();
+    const r = (area.current ??= e.currentTarget.getBoundingClientRect());
     ry.set(((e.clientX - r.left) / r.width - 0.5) * 10);
     rx.set(((e.clientY - r.top) / r.height - 0.5) * -8);
   };
 
   return (
     <section id="sistemas" className="systems" ref={box} style={{ '--tone': s.tone } as React.CSSProperties}>
+      <AnimatePresence initial={false}><motion.i key={s.tone} className="wash" aria-hidden="true" style={{ '--tone': s.tone } as unknown as React.CSSProperties} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.7 }} /></AnimatePresence>
       <div className="wrap">
         <div className="top">
           <div><h2>{t.title}</h2><p className="sub">{t.sub}</p></div>
@@ -81,7 +83,7 @@ export default function Systems({ lang, id, setId, auto, setAuto, onRide }: { la
           </div>
 
           <div className="stage" id="ecra" role="tabpanel" aria-labelledby={`tab-${id}`} onPointerEnter={(e) => e.pointerType !== 'touch' && setOver(true)} onPointerLeave={() => setOver(false)}>
-            <div className="tilt" onPointerMove={tilt} onPointerLeave={() => { rx.set(0); ry.set(0); }}>
+            <div className="tilt" onPointerMove={tilt} onPointerLeave={() => { area.current = undefined; rx.set(0); ry.set(0); }}>
               <motion.a className="window" href={`https://${s.host}`} target="_blank" rel="noopener noreferrer" style={{ rotateX: rx, rotateY: ry }} drag="x" dragDirectionLock dragSnapToOrigin dragConstraints={{ left: 0, right: 0 }} dragElastic={0.3}
                 onDragStart={() => { moved.current = true; }} onDragEnd={(_, d) => { setTimeout(() => { moved.current = false; }, 50); if (Math.abs(d.offset.x) > 50) pick(at + (d.offset.x < 0 ? 1 : -1)); }} onClick={(e) => { if (moved.current) e.preventDefault(); }} draggable={false} aria-label={`${t.open} ${s.host}, ${copy[lang].tab}`}>
                 <span className="chrome"><i /><i /><i /><span>{s.host}</span></span>

@@ -100,7 +100,7 @@ export default function Prompt({ lang, shell, onOpen, onFull, onClose, focus }: 
       <div className="chips">
         {t.chips.map((c) => <button key={c} type="button" onClick={() => send(c)}>{c}</button>)}
       </div>
-      {!focus && <BorderBeam size={170} duration={9} borderWidth={2} colorFrom="#7c93ff" colorTo="var(--tone)" />}
+      {!focus && <BorderBeam />}
     </section>
   );
 }
